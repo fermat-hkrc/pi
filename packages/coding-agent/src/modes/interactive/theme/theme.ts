@@ -14,6 +14,7 @@ import { type Static, Type } from "typebox";
 import { Compile } from "typebox/compile";
 import { getCustomThemesDir, getThemesDir } from "../../../config.ts";
 import type { SourceInfo } from "../../../core/source-info.ts";
+import { getEmbeddedBuiltinTheme } from "../../../embedded-startup.ts";
 import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.ts";
 import { highlight, supportsLanguage } from "../../../utils/syntax-highlight.ts";
 
@@ -440,11 +441,20 @@ let BUILTIN_THEMES: Record<string, ThemeJson> | undefined;
 function getBuiltinThemes(): Record<string, ThemeJson> {
 	if (!BUILTIN_THEMES) {
 		const themesDir = getThemesDir();
-		const darkPath = path.join(themesDir, "dark.json");
-		const lightPath = path.join(themesDir, "light.json");
+		const loadBuiltin = (name: string): ThemeJson => {
+			const diskPath = path.join(themesDir, `${name}.json`);
+			// Disk first (piConfig forks may ship customized built-ins beside the
+			// binary); embedded fallback keeps a naked compiled binary bootable
+			// (#5108, #6900).
+			if (!fs.existsSync(diskPath)) {
+				const embedded = getEmbeddedBuiltinTheme(name);
+				if (embedded) return embedded as ThemeJson;
+			}
+			return JSON.parse(fs.readFileSync(diskPath, "utf-8")) as ThemeJson;
+		};
 		BUILTIN_THEMES = {
-			dark: JSON.parse(fs.readFileSync(darkPath, "utf-8")) as ThemeJson,
-			light: JSON.parse(fs.readFileSync(lightPath, "utf-8")) as ThemeJson,
+			dark: loadBuiltin("dark"),
+			light: loadBuiltin("light"),
 		};
 	}
 	return BUILTIN_THEMES;

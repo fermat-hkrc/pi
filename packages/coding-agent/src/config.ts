@@ -2,6 +2,7 @@ import { accessSync, constants, existsSync, readFileSync, realpathSync } from "f
 import { homedir } from "os";
 import { basename, dirname, join, resolve, sep, win32 } from "path";
 import { fileURLToPath } from "url";
+import { getEmbeddedPackageJson } from "./embedded-startup.ts";
 import { spawnProcessSync } from "./utils/child-process.ts";
 import { normalizePath } from "./utils/paths.ts";
 
@@ -482,6 +483,12 @@ try {
 } catch (e: unknown) {
 	const err = e as NodeJS.ErrnoException;
 	if (err.code !== "ENOENT") throw e;
+	// Naked compiled binary (no package.json beside the executable): fall back
+	// to the embedded copy so APP_NAME / VERSION / piConfig survive (#5108).
+	// Disk wins when present, so piConfig forks shipping their own file are
+	// unaffected.
+	const embedded = getEmbeddedPackageJson();
+	if (embedded) pkg = embedded as PackageJson;
 }
 
 const piConfigName: string | undefined = pkg.piConfig?.name;
